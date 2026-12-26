@@ -14,6 +14,7 @@ app/api/**
 !app/tokens.js
 !app/wiki.js
 !core.mjs
+!history-removals.mjs
 !embeddings.mjs
 !init.mjs
 !keyword.mjs

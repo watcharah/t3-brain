@@ -1,8 +1,9 @@
 "use client";
 import Tokens from "./tokens";
 import Wiki from "./wiki";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Trash2,
   ChartColumn,
   BrainCircuit,
   House,
@@ -12,9 +13,12 @@ import {
   Moon,
   Terminal,
   Boxes,
-  Clock3,
+  Folder,
   X,
   ChevronRight,
+  ChevronDown,
+  Search,
+  Check,
   Activity,
   Network,
 } from "lucide-react";
@@ -28,8 +32,23 @@ const time = (s) =>
 const labels = ["โทเคนวันนี้", "Input วันนี้", "Output วันนี้"];
 const tabs = ["ภาพรวม", "เซสชัน", "ความจำ", "การเชื่อมต่อ", "Tokens"];
 const icons = [House, Layers, Brain, Network, ChartColumn];
-function Card({ row: r, open }) {
+function Metrics({ row: r }) {
   const total = r.input + r.output;
+  return (
+  [
+    [total, "Tokens", 100],
+    [r.output, "Output", (100 * r.output) / total],
+    [r.cache, "Cache", (100 * r.cache) / r.input],
+  ].map(([n, label, w]) => (
+    <span className="metric" key={label}>
+      {label === "Cache" ? Math.round(w || 0) + "%" : fmt(n)}
+      <small>{label}</small>
+      <i style={{ "--w": (w || 0) + "%" }} />
+    </span>
+  ))
+  );
+}
+function Card({ row: r, open }) {
   return (
     <button className="card" onClick={open}>
       <span className={"device " + (r.driver || "").split(" ")[0]}>
@@ -44,38 +63,319 @@ function Card({ row: r, open }) {
       <span className="info">
         <strong>{r.model}</strong>
         <small>
-          {r.summary ? (
-            <>
-              <i className="online" />
-              {r.historical ? "ใช้งานวันนี้" : "เปิดใช้งาน"}
-            </>
-          ) : (
-            <>
-              <Clock3 size={12} />
-              {time(r.time)} · {r.id.slice(-6)}
-            </>
-          )}
+          <i className="online" />
+          {r.historical ? "ใช้งานวันนี้" : "เปิดใช้งาน"}
         </small>
       </span>
-      {r.summary && !r.count ? (
+      {!r.count ? (
         <span className="missing">{r.stale ? "รอซิงก์ข้อมูล" : "ยังไม่มียอดวันนี้"}</span>
       ) : (
-        [
-          [total, "Tokens", 100],
-          [r.output, "Output", (100 * r.output) / total],
-          [r.cache, "Cache", (100 * r.cache) / r.input],
-        ].map(([n, label, w]) => (
-          <span className="metric" key={label}>
-            {label === "Cache" ? Math.round(w || 0) + "%" : fmt(n)}
-            <small>{label}</small>
-            <i style={{ "--w": (w || 0) + "%" }} />
-          </span>
-        ))
+        <Metrics row={r} />
       )}
       <ChevronRight size={15} />
     </button>
   );
 }
+function ProjectName({ context }) {
+  return (
+    <span className="project-name">
+      <span aria-hidden="true">{context?.icon || <Folder size={15} />}</span>
+      {context?.projectName || "ไม่ทราบโปรเจกต์"}
+    </span>
+  );
+}
+
+function ProjectFilter({ projects, total, active, onChange }) {
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
+  const root = useRef(null);
+  const trigger = useRef(null);
+  const options = [
+    { key: null, name: "ทุกโปรเจกต์", tokens: total },
+    ...Array.from(projects, ([key, group]) => ({
+      key,
+      ...group,
+      name: group.context?.projectName || "ไม่ทราบโปรเจกต์",
+    })),
+  ];
+  const selected = options.find(item => item.key === active);
+  const matches = options.filter(item =>
+    item.name.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  useEffect(() => {
+    if (!expanded) return;
+    function outside(event) {
+      if (!root.current.contains(event.target)) setExpanded(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [expanded]);
+
+  function close() {
+    setExpanded(false);
+    trigger.current.focus({ preventScroll: true });
+  }
+  function choose(key) {
+    onChange(key);
+    close();
+  }
+  function navigate(event) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (event.key === "Enter" && event.target.tagName === "INPUT") {
+      if (matches.length) choose(matches[0].key);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const items = [...root.current.querySelectorAll("input, .project-options button")];
+      const index = items.indexOf(event.target);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      items[(index + step + items.length) % items.length].focus();
+    }
+  }
+  function label(item) {
+    return (
+      <>
+        {item.key === null ? (
+          <span className="project-name"><Boxes size={16} />{item.name}</span>
+        ) : (
+          <ProjectName context={item.context} />
+        )}
+        <strong>{fmt(item.tokens)} <small>Tokens</small></strong>
+      </>
+    );
+  }
+  return (
+    <div
+      ref={root}
+      className="project-filter"
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
+      }}
+      onKeyDown={expanded ? navigate : undefined}
+    >
+      <button
+        ref={trigger}
+        className="project-trigger"
+        aria-expanded={expanded}
+        aria-label={`กรองตามโปรเจกต์ · ${selected.name} · ${fmt(selected.tokens)} Tokens`}
+        onClick={() => {
+          setQuery("");
+          setExpanded(!expanded);
+        }}
+      >
+        {label(selected)}
+        <ChevronDown size={18} />
+      </button>
+      {expanded && (
+        <div className="project-menu">
+          <label>
+            <Search size={17} />
+            <input
+              autoFocus
+              type="search"
+              aria-label="ค้นหาโปรเจกต์"
+              placeholder="ค้นหาโปรเจกต์"
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+            />
+          </label>
+          <div className="project-options">
+            {matches.map(item => (
+              <button
+                key={item.key ?? "all"}
+                aria-pressed={active === item.key}
+                onClick={() => choose(item.key)}
+              >
+                {label(item)}
+                {active === item.key && <Check size={16} />}
+              </button>
+            ))}
+            {!matches.length && <p role="status">ไม่พบโปรเจกต์</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const stamp = value => new Date(value).toLocaleString("th-TH", {
+  timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short",
+});
+
+function ThreadDetails({ row }) {
+  return (
+    <div className="thread-details">
+      <p>สร้างเมื่อ {stamp(row.createdAt)}<br />
+        ใช้งานล่าสุด {row.lastUsed ? stamp(row.lastUsed) : "ไม่มีข้อมูล"}
+        {row.context.deletedAt && <><br />ลบเธรดเมื่อ {stamp(row.context.deletedAt)}</>}
+        {row.context.projectDeletedAt && <><br />ลบโปรเจกต์เมื่อ {stamp(row.context.projectDeletedAt)}</>}
+      </p>
+      <h3>ประวัติชื่อที่บันทึกไว้</h3>
+      {row.names.length ? row.names.map((name, i) => (
+        <p key={i}><small>{stamp(name.observedAt)}</small>{name.title}</p>
+      )) : <p>ไม่มีชื่อเดิมที่บันทึกไว้</p>}
+      <h3>การใช้งานรายวัน · {row.turns} รอบ</h3>
+      {row.items.map((item, i) => (
+        <p key={i}>
+          <small>{item.day} · {item.providerName} · {item.model}</small>
+          {fmt(item.input + item.output)} Tokens · {item.turns} รอบ
+          {item.partial ? " (ข้อมูลบางส่วน)" : ""}<br />
+          Input {fmt(item.input)} · Cache {fmt(item.cache)} · Output {fmt(item.output)}
+        </p>
+      ))}
+      {!row.turns && <p>ไม่มีข้อมูล Token</p>}
+    </div>
+  );
+}
+
+function RemoveThread({ row, onRemoved }) {
+  const dialog = useRef(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const title = row.context.threadTitle || "ไม่มีชื่อเธรด";
+  async function remove() {
+    setPending(true);
+    setError(false);
+    try {
+      const res = await fetch("/api", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "deleteThreadHistory", id: row.id }),
+      });
+      if (!res.ok && res.status !== 404) throw Error();
+      dialog.current?.close();
+      onRemoved(row.id);
+    } catch {
+      setError(true);
+      setPending(false);
+    }
+  }
+  return (
+    <>
+      <button
+        className="remove-thread"
+        aria-label={`ลบประวัติ ${title} · ${row.id.slice(-6)}`}
+        title="ลบประวัติเธรด"
+        onClick={() => {
+          setError(false);
+          dialog.current.showModal();
+        }}
+      >
+        <Trash2 size={17} />
+      </button>
+      <dialog
+        ref={dialog}
+        className="remove-dialog"
+        aria-labelledby={`remove-${row.id}`}
+        onCancel={event => { if (pending) event.preventDefault(); }}
+      >
+        <h2 id={`remove-${row.id}`}>ลบประวัติเธรดนี้ไหม?</h2>
+        <ProjectName context={row.context} />
+        <strong>{title}</strong>
+        <small>{stamp(row.lastUsed || row.createdAt)} · {row.id.slice(-6)}</small>
+        <p>ประวัติชื่อและยอดใช้งานของเธรดนี้จะถูกลบจากประวัติ T3 Brain อย่างถาวร และจะไม่เก็บเพิ่มอีก</p>
+        <p>เธรดใน T3 Code และยอด Token ในหน้าวันนี้ยังอยู่เหมือนเดิม</p>
+        {error && <p role="alert">ลบประวัติไม่สำเร็จ โปรดลองอีกครั้ง</p>}
+        <div>
+          <button disabled={pending} onClick={() => dialog.current.close()}>ยกเลิก</button>
+          <button disabled={pending} onClick={remove}>{pending ? "กำลังลบ…" : "ยืนยันการลบ"}</button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function Sessions({ rows, providers }) {
+  const [past, setPast] = useState(false);
+  const [archive, setArchive] = useState(null);
+  const removed = useRef(new Set());
+  function onRemoved(id) {
+    removed.current.add(id);
+    setArchive(current => ({
+      ...current, records: current.records.filter(row => row.id !== id),
+    }));
+  }
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!past) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const res = await fetch("/api?threads", { signal: controller.signal });
+        if (!res.ok) throw Error();
+        const data = await res.json();
+        setArchive({ ...data, records: data.records.filter(row => !removed.current.has(row.id)) });
+        setFailed(Date.now() - Date.parse(data.updated) > 60000);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }
+    load();
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 10000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [past]);
+  return (
+    <>
+      <div className="session-period" role="group" aria-label="ช่วงเวลา">
+        <button aria-pressed={!past} onClick={() => setPast(false)}>วันนี้</button>
+        <button aria-pressed={past} onClick={() => setPast(true)}>ประวัติเธรด</button>
+      </div>
+      {past && failed && <p role="status">ซิงก์ประวัติไม่ได้ ข้อมูลอาจไม่เป็นปัจจุบัน</p>}
+      {past && !archive ? (!failed && <p>กำลังโหลดประวัติ…</p>) : (
+        <SessionList key={String(past)} rows={past ? archive.records : rows} providers={providers} past={past} onRemoved={onRemoved} />
+      )}
+    </>
+  );
+}
+
+function SessionList({ rows, providers, past, onRemoved }) {
+  const [filter, setFilter] = useState(null);
+  const projects = new Map();
+  const projectKey = (r) => r.context?.projectId ?? "unknown";
+  let total = 0;
+  for (const r of rows) {
+    const key = projectKey(r);
+    if (!projects.has(key)) projects.set(key, { context: r.context, tokens: 0 });
+    projects.get(key).tokens += r.input + r.output;
+    total += r.input + r.output;
+  }
+  const active = projects.has(filter) ? filter : null;
+  if (!rows.length) return <p>{past ? "ยังไม่มีประวัติเธรด" : "ยังไม่มีเซสชันวันนี้"}</p>;
+  return (
+    <>
+      <p>{past ? "ทุกวัน · รวมทุกเซสชันในแต่ละเธรด" : "เฉพาะรอบที่จบแล้วตามเวลาไทย"} · Cache นับรวมใน Input แล้ว</p>
+      <ProjectFilter projects={projects} total={total} active={active} onChange={setFilter} />
+      {rows.filter(r => active === null || projectKey(r) === active).map(r => (
+        <div className="session-row" key={r.id}>
+        <details className={past ? "session archived-thread" : "session"}>
+          <summary>
+            <ProjectName context={r.context} />
+            <small>{past ? stamp(r.lastUsed || r.createdAt) : time(r.time) + " · " + r.id.slice(-6)} <ChevronRight size={15} /></small>
+            <strong>
+              {r.context?.threadTitle || "ไม่มีชื่อเธรด"}
+              {r.context?.deletedAt && <span className="deleted-label">ลบแล้ว</span>}
+              {r.context?.projectDeletedAt && <span className="deleted-label">ลบโปรเจกต์แล้ว</span>}
+            </strong>
+            <small>{past
+              ? [...new Set(r.items.map(item => item.providerName + " · " + item.model))].join(" / ") || "ไม่มีข้อมูล Token"
+              : (providers.find(p => p.id === r.provider)?.name || r.provider) + " · " + r.model}</small>
+            {r.turns > 0 && <span className="session-metrics"><Metrics row={r} /></span>}
+          </summary>
+          {past ? <ThreadDetails row={r} /> : <p>{r.turns} รอบ {r.partial && "(ข้อมูลบางส่วน)"} · Input {fmt(r.input)} · Cached input {fmt(r.cache)} · Output {fmt(r.output)}<br />Session ID · {r.id}</p>}
+        </details>
+        {past && <RemoveThread row={r} onRemoved={onRemoved} />}
+        </div>
+      ))}
+    </>
+  );
+}
+
 export default function Page() {
   const [{ rows, notes, daily = [], history = [], providers = [] }, set] =
     useState({
@@ -85,8 +385,7 @@ export default function Page() {
   const [tab, go] = useState(0),
     [light, toggle] = useState(false),
     [metric, pick] = useState(0),
-    [status, mark] = useState("…"),
-    [id, select] = useState("");
+    [status, mark] = useState("…");
   async function refresh() {
     try {
       const res = await fetch("/api");
@@ -133,7 +432,6 @@ export default function Page() {
       return {
         ...p,
         model: p.name,
-        summary: true,
         stale: status !== "Live",
         count: sessions.length,
         input: total("input"),
@@ -141,12 +439,7 @@ export default function Page() {
         cache: total("cache"),
       };
     }),
-    gap = Math.min(115, 550 / (shown.length || 1)),
-    detail = rows.find((r) => r.id === id);
-  function open(r) {
-    select(r.id);
-    go(1);
-  }
+    gap = Math.min(115, 550 / (shown.length || 1));
   return (
     <main className={light ? "light" : ""}>
       <header>
@@ -154,15 +447,15 @@ export default function Page() {
           <BrainCircuit size={29} />
           T3 Brain
         </b>
-        <nav>
+        <nav aria-label="เมนูหลัก">
           {tabs.map((s, i) => {
             const Icon = icons[i];
             return (
               <button
                 key={s}
+                aria-current={tab === i ? "page" : undefined}
                 className={tab === i ? "active" : ""}
                 onClick={(e) => {
-                  select("");
                   e.currentTarget.closest("main").scrollTop = 0;
                   go(i);
                 }}
@@ -282,7 +575,6 @@ export default function Page() {
                 key={r.id}
                 row={r}
                 open={() => {
-                  select("");
                   go(r.count ? 1 : 3);
                 }}
               />
@@ -314,25 +606,7 @@ export default function Page() {
           {tab === 4 && (
             <Tokens daily={daily} providers={providers} status={status} />
           )}
-          {tab === 1 && (
-            <>
-              {detail && (
-                <div className="panel">
-                  <b>
-                    {detail.model} · {detail.turns} รอบ{" "}
-                    {detail.partial ? "(ข้อมูลบางส่วน)" : ""}
-                  </b>
-                  <p>{detail.id}</p>Input {fmt(detail.input)} · Cached input{" "}
-                  {fmt(detail.cache)} · Output {fmt(detail.output)}
-                </div>
-              )}
-              <p>วันนี้ · เฉพาะรอบที่จบแล้วตามเวลาไทย · Cache นับรวมใน Input แล้ว</p>
-              {rows.map((r) => (
-                <Card row={r} key={r.id} open={() => open(r)} />
-              ))}
-              {!rows.length && "ยังไม่มีเซสชัน"}
-            </>
-          )}
+          {tab === 1 && <Sessions rows={rows} providers={providers} />}
           {tab === 2 && (
             <Wiki notes={notes} history={history} change={change} />
           )}

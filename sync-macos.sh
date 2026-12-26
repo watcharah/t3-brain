@@ -4,7 +4,7 @@ name=local.t3-brain.providers
 dir="$HOME/Library/Application Support/T3 Brain"
 plist="$HOME/Library/LaunchAgents/$name.plist"
 mkdir -p "$dir" "$HOME/Library/LaunchAgents"
-cp "$(dirname "$0")/providers.mjs" "$(dirname "$0")/turns.mjs" "$dir/"
+cp "$(dirname "$0")/providers.mjs" "$(dirname "$0")/turns.mjs" "$(dirname "$0")/thread-history.mjs" "$(dirname "$0")/history-removals.mjs" "$dir/"
 node "$dir/providers.mjs"
 cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -17,6 +17,16 @@ Run `sh sync-macos.sh` to install or refresh the per-user launchd watcher. It ex
 
 Dashboard refreshes every 10 seconds while visible. The macOS watcher opens ~/.t3/userdata/statev2.sqlite read-only every 10 seconds and exports per-session aggregates to ~/.t3-brain/turns.json. All provider instances with turnTokenUsage are included, by completion time in Bangkok. Input includes cached input. Totals count main-agent input and output only, excluding separate otherUsage and context size. Missing usage is not estimated. The snapshot becomes stale after 60 seconds. The database schema is internal to T3 Code and may change. The six first providers appear in the overview, all in Connections.
 
+## Thread history
+
+Run `sh sync-macos.sh` after updating the collector. The macOS watcher reads T3 Code in read-only mode every 10 seconds. Open เซสชัน → ประวัติเธรด to filter by project and expand a thread for its observed titles and daily usage by provider and model, in Bangkok time.
+
+The watcher creates `~/.t3-brain/threads.sqlite` and publishes `~/.t3-brain/threads.json` for the local dashboard. Back up the SQLite database separately from the vault. These files retain thread and project names, IDs, timestamps and usage after deletion in T3 Code. There is no automatic expiry. Titles may contain sensitive information. No message bodies are collected, and the history is excluded from the tokens_today MCP tool.
+
+To remove one thread from the archive, click its trash icon and confirm. The dashboard immediately excludes that ID. The next successful watcher sync removes its titles and usage from the archive database and refreshes the export. Permanent hashed ID markers in `~/.t3-brain/excluded-threads/` prevent reimport, including future turns for that thread. Keep these markers with any backups. This leaves T3 Code, today's live sessions and overall token totals intact.
+
+The first sync imports available metadata and measured turns. A title already erased before a sync cannot be recovered here. Rename timestamps indicate when the watcher observed the change. Changes between polls or while the watcher is stopped can be missed. Deletion badges depend on T3 supplying a deletion timestamp. Missing token counts are not estimated.
+
 ## Obsidian and LLM Wiki
 
 Open ~/Documents/T3-Brain as a vault in Obsidian. This dedicated vault is shared with local T3 agents. Project filters are not access controls. Do not add secrets. Keep the original SQLite database as a backup. This installation had no previous notes. No SQLite import runs automatically.

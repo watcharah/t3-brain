@@ -31,7 +31,20 @@ writeFileSync(file + ".tmp", JSON.stringify(providers), { mode: 0o600 });
 renameSync(file + ".tmp", file);
 
 import { readTurns } from "./turns.mjs";
-const snapshot = readTurns(homedir() + "/.t3/userdata/statev2.sqlite");
+import { syncHistory } from "./thread-history.mjs";
+const snapshot = readTurns(homedir() + "/.t3/userdata/statev2.sqlite", new Date(),
+  (threads, turns, updated) => {
+    try {
+      const records = syncHistory(dir + "/threads.sqlite", threads, turns, providers, updated);
+      const path = dir + "/threads.json";
+      writeFileSync(path + ".tmp", JSON.stringify({ updated, records }), { mode: 0o600 });
+      renameSync(path + ".tmp", path);
+      return records;
+    } catch (error) {
+      console.error("Thread history sync failed", error.message);
+      return [];
+    }
+  });
 const usageFile = dir + "/turns.json";
 writeFileSync(usageFile + ".tmp", JSON.stringify(snapshot), { mode: 0o600 });
 renameSync(usageFile + ".tmp", usageFile);

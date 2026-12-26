@@ -16,7 +16,8 @@ export function snapshot() {
 export function usage() {
   const data = snapshot();
   if (data.stale) throw Error("T3 usage snapshot unavailable or stale");
-  return data.rows;
+  // Project and thread titles are for the local dashboard only.
+  return data.rows.map(({ context, ...usage }) => usage);
 }
 export function providers(rows) {
   try {
