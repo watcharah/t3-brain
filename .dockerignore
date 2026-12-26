@@ -1,0 +1,30 @@
+# Only the files used by the Next.js build and container processes.
+# Keep this list explicit so new local files stay outside the build context.
+**
+!package.json
+!package-lock.json
+!app/
+app/**
+!app/api/
+app/api/**
+!app/api/route.js
+!app/layout.js
+!app/page.js
+!app/style.css
+!app/tokens.js
+!app/wiki.js
+!core.mjs
+!embeddings.mjs
+!init.mjs
+!keyword.mjs
+!mcp.mjs
+!start.sh
+!watch.mjs
+!wiki.mjs
+!wiki-guide.md
+
+# Always exclude environment files, including nested variants.
+.env*
+**/.env*
+**/*.env
+**/*.env.*

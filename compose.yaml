@@ -1,0 +1,12 @@
+services:
+  brain:
+    container_name: t3-brain
+    build:
+      context: .
+      dockerfile: Containerfile
+    ports:
+      - "127.0.0.1:3300:3300"
+    volumes:
+      - ${HOME}/.t3-brain:/data
+      - ${HOME}/Documents/T3-Brain:/vault
+    restart: unless-stopped
